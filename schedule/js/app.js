@@ -1,4 +1,5 @@
 /* 排班出圖：介面與本機儲存（資料只存在這台裝置） */
+const APP_VERSION = "2026-12-06-d";
 const $ = s => document.querySelector(s);
 const el = (tag, attrs = {}, ...kids) => {
   const e = Object.assign(document.createElement(tag), attrs);
@@ -14,7 +15,7 @@ function freshState() {
     v: 1, month: keyOf(new Date()).slice(0, 7),
     defaults: [...Array(7)].map(() => [...DEF_SLOTS]),
     footer: [...DEF_FOOT], openUntil: {}, days: {},
-    style: { bg: "preset:cocoa", posX: 50, posY: 50, blur: 18, alpha: 54, panel: "cocoa", panelColor: "#8a5a6a", fontTitle: "en-gaegu", fontZh: "zh-jason1", fontNum: "num-comme" },
+    style: { bg: "preset:cocoa", posX: 50, posY: 50, blur: 18, alpha: 54, panel: "cocoa", panelColor: "#8a5a6a", hidePast: true, textMode: "auto", fontTitle: "en-gaegu", fontZh: "zh-jason1", fontNum: "num-comme" },
   };
 }
 
@@ -59,6 +60,8 @@ function sanitize(raw) {
   o.blur = num(st.blur, 0, 40, o.blur); o.alpha = num(st.alpha, 0, 90, o.alpha);
   o.panel = pick(st.panel, [...Object.keys(PANELS), "custom"], o.panel);
   if (/^#[0-9a-f]{6}$/i.test(st.panelColor)) o.panelColor = st.panelColor;
+  if (typeof st.hidePast === "boolean") o.hidePast = st.hidePast;
+  o.textMode = pick(st.textMode, ["auto", "white", "dark"], o.textMode);
   o.fontTitle = pick(st.fontTitle, FONTS.title.map(f => f.id), o.fontTitle);
   o.fontZh = pick(st.fontZh, FONTS.zh.map(f => f.id), o.fontZh);
   o.fontNum = pick(st.fontNum, FONTS.num.map(f => f.id), o.fontNum);
@@ -66,6 +69,9 @@ function sanitize(raw) {
 }
 
 /* ---------- 背景照片 ---------- */
+function fixBg() { // 設定碼不含照片：找不到照片就改回內建背景
+  if (state.style.bg.startsWith("photo:") && !photos.some(p => p.id === state.style.bg)) state.style.bg = PRESETS[0].id;
+}
 const imgCache = {};
 function loadImage(url) {
   return new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error("圖片讀取失敗")); i.src = url; });
@@ -89,7 +95,9 @@ async function shrink(file) {
 }
 async function addPhoto(blob, id = "photo:" + Date.now() + Math.random().toString(36).slice(2, 6)) {
   photos.push({ id, blob, url: URL.createObjectURL(blob) });
-  if (db) try { await req(store("photos", "readwrite").put({ id, blob })); } catch { storeFail(); }
+  // 以 ArrayBuffer 存放：部分 iOS／WebKit 不能把 Blob 直接放進 IndexedDB
+  if (db) try { const buf = await blob.arrayBuffer(); await req(store("photos", "readwrite").put({ id, buf, type: blob.type })); } // 先轉好再開交易，否則交易會在等待時結束
+  catch (e) { console.warn(e); toast("照片沒有存起來，下次打開要重新選一次"); }
   return id;
 }
 
@@ -171,7 +179,7 @@ const HINTS = {
   tap: "點日期＝休假／上班\n點時間＝被約走（變成 -），再點一次恢復",
   range: "先點休假第一天，再點最後一天",
   day: "點任一天的日期，修改那天的時間",
-  until: "點「最後開放預約的那一天」",
+  until: "點日曆上「最後開放預約的那天」，\n或按下面的快速按鈕",
 };
 
 function onDate(key) {
@@ -275,6 +283,7 @@ function renderLook() {
   customSwatch.classList.toggle("sel", s.panel === "custom");
   customSwatch.querySelector("i").style.background = s.panelColor;
   customSwatch.querySelector("input").value = s.panelColor;
+  $("#textList").replaceChildren(...[["auto", "自動"], ["white", "白字"], ["dark", "深色字"]].map(([id, name]) => el("button", { className: s.textMode === id ? "on" : "", textContent: name, onclick: () => setStyle("textMode", id) })));
   const fontButtons = (box, list, key) => {
     if (!box.children.length) box.append(...list.map(f => {
       const thumb = f.id === "zh" ? "zh-jason1" : f.id;
@@ -311,6 +320,7 @@ function renderSetup() {
     box.append(slotEditor(cur, null, apply));
     if (wdSel >= 0) box.append(el("button", { className: "wide", textContent: name + "固定公休", onclick: () => apply([]) }));
   }
+  $("#pastHide").classList.toggle("on", state.style.hidePast); $("#pastShow").classList.toggle("on", !state.style.hidePast);
   for (const i of [0, 1]) if (document.activeElement !== $("#foot" + i)) $("#foot" + i).value = state.footer[i];
 }
 
@@ -324,6 +334,7 @@ function download(file) {
 }
 const toDataURL = blob => new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(blob); });
 async function exportFile() {
+  markBackup();
   const data = { app: "nw-schedule", state, photos: await Promise.all(photos.map(async p => ({ id: p.id, data: await toDataURL(p.blob) }))) };
   const file = new File([JSON.stringify(data)], `排班設定-${keyOf(new Date()).replaceAll("-", "")}.json`, { type: "application/json" });
   if (!isMobile || !canShare(file)) { download(file); toast("設定檔已下載"); return; }
@@ -347,11 +358,79 @@ async function importFile(f) {
     for (const k in imgCache) delete imgCache[k];
     bgCache.key = "";
     for (const p of blobs) await addPhoto(p.blob, p.id);
-    state = sanitize(data.state); history_.length = 0; save(); render(); toast("匯入完成");
+    state = sanitize(data.state); fixBg(); history_.length = 0; save(); render(); toast("匯入完成");
   });
 }
 
+/* ---------- 設定碼（純文字備份，可貼到 LINE） ---------- */
+const toB64u = u8 => { let s = ""; for (const b of u8) s += String.fromCharCode(b); return btoa(s).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, ""); };
+const fromB64u = t => Uint8Array.from(atob(t.replaceAll("-", "+").replaceAll("_", "/")), c => c.charCodeAt(0));
+const pipe = async (u8, stream) => new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(stream)).arrayBuffer());
+async function makeCode() {
+  const s = clone(state), cut = keyOf(addDays(new Date(), -45));
+  for (const k of Object.keys(s.days)) if (k < cut) delete s.days[k]; // 太舊的日子不帶，讓文字短一點
+  if (s.style.bg.startsWith("photo:")) s.style.bg = PRESETS[0].id;
+  const raw = new TextEncoder().encode(JSON.stringify({ app: "nw-schedule", state: s }));
+  return window.CompressionStream ? "NWS-z:" + toB64u(await pipe(raw, new CompressionStream("gzip"))) + "." : "NWS-p:" + toB64u(raw) + ".";
+}
+async function readCode(text) {
+  const m = text.replace(/\s+/g, "").match(/NWS-([zp]):([A-Za-z0-9_-]+)\./);
+  if (!m) throw new Error("no code");
+  let u8 = fromB64u(m[2]);
+  if (m[1] === "z") u8 = await pipe(u8, new DecompressionStream("gzip"));
+  const data = JSON.parse(new TextDecoder().decode(u8));
+  if (data.app !== "nw-schedule" || !data.state) throw new Error("bad");
+  return data;
+}
+async function copyCode() {
+  const code = await makeCode();
+  markBackup();
+  openSheet(box => {
+    const ta = el("textarea", { className: "code", readOnly: true, value: code });
+    box.append(el("h3", { textContent: "設定碼" }), el("p", { className: "note", textContent: "按「複製」，再到 LINE 貼給自己。到另一台裝置按「貼上設定碼匯入」。" }), ta,
+      el("button", { className: "wide primary", textContent: "複製", onclick: async () => {
+        try { await navigator.clipboard.writeText(code); toast("已複製，可以貼到 LINE 了"); }
+        catch { ta.focus(); ta.select(); toast("請長按文字，選「拷貝」"); }
+      } }),
+      el("button", { className: "wide", textContent: "關閉", onclick: closeSheet }));
+  });
+}
+function pasteCode() {
+  openSheet(box => {
+    const ta = el("textarea", { className: "code", placeholder: "在這裡貼上設定碼" });
+    box.append(el("h3", { textContent: "貼上設定碼" }), ta,
+      el("button", { className: "wide primary", textContent: "匯入", onclick: async () => {
+        let data; try { data = await readCode(ta.value); } catch { toast("這不是設定碼，請重新複製完整的一段"); return; }
+        ask("匯入後會蓋掉這台裝置現在的班表和設定（背景照片不受影響），確定嗎？", "確定匯入", () => {
+          state = sanitize(data.state); fixBg(); history_.length = 0; save(); render(); toast("匯入完成");
+        });
+      } }),
+      el("button", { className: "wide", textContent: "取消", onclick: closeSheet }));
+  });
+}
+
+/* ---------- 備份提醒 ---------- */
+let meta = { first: Date.now(), lastBackup: 0, snooze: 0 };
+const DAY_MS = 86400000;
+function saveMeta() { if (db) try { store("kv", "readwrite").put({ ...meta }, "meta"); } catch {} }
+function markBackup() { meta.lastBackup = Date.now(); saveMeta(); $("#backupTip").hidden = true; }
+function checkBackup() {
+  const hasData = Object.keys(state.days).length > 0 || Object.keys(state.openUntil).length > 0, since = Date.now() - (meta.lastBackup || meta.first);
+  const show = hasData && since > 30 * DAY_MS && Date.now() > meta.snooze;
+  $("#backupTip").hidden = !show;
+  if (show) $("#backupMsg").textContent = meta.lastBackup ? `已經 ${Math.floor(since / DAY_MS)} 天沒有備份班表了，建議匯出一份存起來。` : "班表還沒有備份過，建議匯出一份存起來。";
+}
+
 /* ---------- 出圖 ---------- */
+function summary() {
+  const today = keyOf(new Date()); let off = 0, taken = 0, free = 0;
+  for (const week of gridOf(state, state.month)) for (const c of week) {
+    if (!c || cellKind(state, c, today) === "date") continue;
+    const d = resolveDay(state, c.key);
+    if (d.off) off++; else d.taken.forEach(t => t ? taken++ : free++);
+  }
+  return `開放到 ${shortDate(openUntilOf(state, state.month))}・休假 ${off} 天・已約走 ${taken} 個時段・可預約 ${free} 個時段`;
+}
 let outURL, outFile;
 async function makeImage() {
   const btn = $("#make"); btn.disabled = true; btn.textContent = "製作中";
@@ -361,7 +440,7 @@ async function makeImage() {
     const blob = await new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error("toBlob")), "image/png"));
     outFile = new File([blob], `班表-${state.month}.png`, { type: "image/png" });
     URL.revokeObjectURL(outURL); outURL = URL.createObjectURL(blob);
-    $("#outImg").src = outURL;
+    $("#outImg").src = outURL; $("#outSummary").textContent = summary();
     const share = isMobile && canShare(outFile), dl = $("#downloadBtn");
     $("#shareBtn").hidden = !share;
     dl.href = outURL; dl.download = outFile.name; dl.classList.toggle("primary", !share);
@@ -380,10 +459,20 @@ function render() {
   document.querySelectorAll("#modes button").forEach(b => b.classList.toggle("on", b.dataset.mode === mode));
   until.classList.toggle("on", mode === "until");
   $("#hint").textContent = HINTS[mode]; $("#hint").style.whiteSpace = "pre-line";
-  $("#rangeBar").hidden = mode !== "range";
+  $("#rangeBar").hidden = mode !== "range"; $("#quickOpen").hidden = mode !== "until";
   $("#rangeOff").disabled = $("#rangeOn").disabled = !range.length;
   $("#undo").disabled = !history_.length;
   renderCal(); renderLook(); renderSetup(); redraw();
+}
+function setOpen(key) {
+  const first = parseKey(state.month), max = keyOf(addDays(addDays(first, -first.getDay()), 41)); // 圖片最多 6 排
+  const clamped = key > max; mode = "tap";
+  change(() => state.openUntil[state.month] = clamped ? max : key);
+  toast(clamped ? `圖片最多放 6 排，只能開放到 ${shortDate(max)}` : "開放預約到 " + shortDate(key));
+}
+function quickOpen(q) {
+  const cur = parseKey(openUntilOf(state, state.month)), m = parseKey(state.month);
+  setOpen({ w1: () => keyOf(addDays(cur, 7)), w2: () => keyOf(addDays(cur, 14)), m0: () => monthEndKey(state.month), m1: () => monthEndKey(keyOf(new Date(m.getFullYear(), m.getMonth() + 1, 1))) }[q]());
 }
 function goMonth(n) { const d = parseKey(state.month); state.month = keyOf(new Date(d.getFullYear(), d.getMonth() + n, 1)).slice(0, 7); range = []; if (mode === "until") mode = "tap"; save(); render(); }
 function setTab(t) {
@@ -398,6 +487,9 @@ function bind() {
   $("#untilBtn").onclick = () => { mode = mode === "until" ? "tap" : "until"; range = []; render(); };
   document.querySelectorAll("#modes button").forEach(b => b.onclick = () => { mode = b.dataset.mode; range = []; render(); });
   $("#undo").onclick = undo;
+  document.querySelectorAll(".quick button").forEach(b => b.onclick = () => quickOpen(b.dataset.q));
+  $("#pastHide").onclick = () => setStyle("hidePast", true);
+  $("#pastShow").onclick = () => setStyle("hidePast", false);
   $("#allTimes").onclick = () => { wdSel = -1; setTab("setup"); };
   $("#rangeOff").onclick = () => applyRange(true);
   $("#rangeOn").onclick = () => applyRange(false);
@@ -426,6 +518,10 @@ function bind() {
   for (const i of [0, 1]) $("#foot" + i).onchange = e => change(() => state.footer[i] = e.target.value);
   $("#footReset").onclick = () => change(() => state.footer = [...DEF_FOOT]);
   $("#exportBtn").onclick = exportFile;
+  $("#copyCode").onclick = copyCode; $("#pasteCode").onclick = pasteCode;
+  $("#backupGo").onclick = () => { setTab("setup"); $("#exportBtn").scrollIntoView({ block: "center" }); };
+  $("#backupLater").onclick = () => { meta.snooze = Date.now() + 7 * DAY_MS; saveMeta(); $("#backupTip").hidden = true; };
+  $("#updateBtn").onclick = () => location.reload();
   $("#importFile").onchange = e => { const f = e.target.files[0]; e.target.value = ""; if (f) importFile(f); };
   $("#make").onclick = makeImage;
   $("#shareBtn").onclick = async () => {
@@ -443,6 +539,7 @@ async function prepareOffline() {
   const note = $("#offline");
   if (!("serviceWorker" in navigator)) { note.textContent = "這個瀏覽器不支援離線使用。"; return; }
   try {
+    navigator.serviceWorker.addEventListener("message", e => { if (e.data?.v && e.data.v !== APP_VERSION) $("#updateTip").hidden = false; }); // 頁面是舊版：提醒重開
     await navigator.serviceWorker.register("sw.js");
     await navigator.serviceWorker.ready;
     if (!navigator.serviceWorker.controller) await new Promise(ok => navigator.serviceWorker.addEventListener("controllerchange", ok, { once: true }));
@@ -460,9 +557,14 @@ async function start() {
     db = await openDB();
     const saved = await req(store("kv").get("state"));
     if (saved) state = sanitize(saved);
-    for (const p of await req(store("photos").getAll())) photos.push({ ...p, url: URL.createObjectURL(p.blob) });
+    for (const p of await req(store("photos").getAll())) {
+      const blob = p.buf ? new Blob([p.buf], { type: p.type || "image/jpeg" }) : p.blob; // 舊格式直接存 Blob
+      photos.push({ id: p.id, blob, url: URL.createObjectURL(blob) });
+    }
+    const m = await req(store("kv").get("meta")); if (m) meta = { ...meta, ...m }; else saveMeta();
+    fixBg();
   } catch (e) { console.warn(e); storeFail(); }
-  bind(); setTab("plan");
+  bind(); $("#ver").textContent = "版本 " + APP_VERSION; setTab("plan"); checkBackup();
   navigator.storage?.persist?.();
   const standalone = navigator.standalone || matchMedia("(display-mode: standalone)").matches;
   let dismissed = false; try { dismissed = !!localStorage.nwTip; } catch {}

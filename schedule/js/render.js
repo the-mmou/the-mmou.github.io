@@ -86,6 +86,12 @@ function resolveDay(st, key) {
   return { off, slots, taken: slots.map((_, i) => !!(rec.taken && rec.taken[i])) };
 }
 
+/* 圖上這一格要畫什麼：只有日期／休假／時段 */
+function cellKind(st, cell, today) {
+  if (!cell.open || (st.style.hidePast && cell.key < today)) return "date";
+  return resolveDay(st, cell.key).off ? "off" : "slots";
+}
+
 function dayLabel(d, mk) {
   return d.getDate() === 1 && d.getMonth() !== parseKey(mk).getMonth() ? `${d.getMonth() + 1}月` : String(d.getDate());
 }
@@ -219,22 +225,40 @@ function backgroundCanvas(src, key, blur, posX, posY) {
 /* ---------- 出圖 ---------- */
 const L = { panel: { x: 96, y: 418, w: 868, h: 1378 }, col0: 198, colStep: 111, titleY: 368, weekY: 497, row0: 572, rowStep: 187.4, footY: 1675 };
 
-function drawCard(canvas, st, mk, bgSrc, bgKey) {
+/* 取某區塊的平均相對亮度（0~1），用來自動選白字或深字 */
+function lumaOf(canvas, x, y, w, h) {
+  const t = document.createElement("canvas"); t.width = t.height = 6;
+  const c = t.getContext("2d", { willReadFrequently: true });
+  c.drawImage(canvas, x, y, w, h, 0, 0, 6, 6);
+  const d = c.getImageData(0, 0, 6, 6).data, lin = v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4;
+  let r = 0, g = 0, b = 0;
+  for (let i = 0; i < d.length; i += 4) { r += lin(d[i]); g += lin(d[i + 1]); b += lin(d[i + 2]); }
+  const n = d.length / 4;
+  return .2126 * r / n + .7152 * g / n + .0722 * b / n;
+}
+const INK = { light: "#fffdfb", dark: "#3b2a24" };
+
+function drawCard(canvas, st, mk, bgSrc, bgKey, today = keyOf(new Date())) {
   canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext("2d"), s = st.style;
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(backgroundCanvas(bgSrc, bgKey, s.blur, s.posX, s.posY), 0, 0, W, H);
+  const pickInk = (luma) => s.textMode === "dark" || (s.textMode === "auto" && luma > .35) ? INK.dark : INK.light;
+  const titleInk = pickInk(lumaOf(canvas, 300, 320, 480, 100)); // 標題在背景上
   const p = L.panel;
   ctx.fillStyle = `rgba(${panelRgb(s)},${s.alpha / 100})`;
   ctx.fillRect(p.x, p.y, p.w, p.h);
+  const ink = pickInk(lumaOf(canvas, p.x, p.y, p.w, p.h)); // 其餘文字在色塊上
 
-  ctx.fillStyle = ctx.strokeStyle = "#fffdfb";
+  ctx.fillStyle = ctx.strokeStyle = titleInk;
   ctx.textBaseline = "alphabetic"; ctx.lineJoin = "round";
 
   const tf = FONTS.title.find(f => f.id === s.fontTitle);
   const title = fit(ctx, tf.id, "H", tf.h || 34);
+  ctx.fillStyle = ctx.strokeStyle = titleInk;
   put(ctx, title, MONTHS[parseKey(mk).getMonth()], 533, L.titleY, { gap: tf.gap, skew: tf.skew, maxW: 720, bold: .8 });
 
+  ctx.fillStyle = ctx.strokeStyle = ink;
   const colX = c => L.col0 + c * L.colStep + 8;
   const zh = s.fontZh;
   const head = fit(ctx, zh, "國", 41), off = fit(ctx, zh, "假", 29), foot = fit(ctx, zh, "國", 24), dayZh = fit(ctx, zh, "0", 22);
@@ -249,12 +273,14 @@ function drawCard(canvas, st, mk, bgSrc, bgKey) {
       if (!cell) return;
       const x = colX(c) + 4;
       put(ctx, dayZh, dayLabel(cell.date, mk), x, y, { skew: -.14, gap: 3.5, sx: 1.12, bold: .2 });
-      if (!cell.open) return;
+      const kind = cellKind(st, cell, today);
+      if (kind === "date") return;
       const d = resolveDay(st, cell.key);
-      if (d.off) put(ctx, off, "休假", x - 4, y + 73, { maxW: 100, bold: .25 });
+      if (kind === "off") put(ctx, off, "休假", x - 4, y + 73, { maxW: 100, bold: .25 });
       else d.slots.forEach((t, i) => put(ctx, time, d.taken[i] ? "-" : t, x - 2, y + 45 + i * 27.5 - (d.taken[i] ? 5 : 0), { gap: 1, maxW: 100 }));
     });
   });
 
   st.footer.forEach((t, i) => { if (t.trim()) put(ctx, foot, t, 180, L.footY + i * 36.5, { align: "left", gap: 3, maxW: 750 }); });
+  return { title: titleInk, text: ink };
 }

@@ -1,5 +1,5 @@
 // 程式：先抓網路（有更新就拿到），沒網路用快取；字型與圖：快取優先
-const VERSION = "2026-12-06-d"; // 與 js/app.js 的 APP_VERSION 同步；字型檔有改要換 ASSET 名稱
+const VERSION = "2026-12-06-e"; // 與 js/app.js 的 APP_VERSION 同步；字型檔有改要換 ASSET 名稱
 const CORE = "nw-sched-core-" + VERSION, ASSET = "nw-sched-asset-v1";
 const SHELL = ["./", "index.html", "style.css", "js/render.js", "js/app.js", "manifest.webmanifest", "icons/icon-180.png", "icons/icon-192.png",
   "fonts/licenses/README.txt",

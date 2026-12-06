@@ -1,5 +1,5 @@
 /* 排班出圖：介面與本機儲存（資料只存在這台裝置） */
-const APP_VERSION = "2026-12-06-d";
+const APP_VERSION = "2026-12-06-e";
 const $ = s => document.querySelector(s);
 const el = (tag, attrs = {}, ...kids) => {
   const e = Object.assign(document.createElement(tag), attrs);
@@ -179,7 +179,7 @@ const HINTS = {
   tap: "點日期＝休假／上班\n點時間＝被約走（變成 -），再點一次恢復",
   range: "先點休假第一天，再點最後一天",
   day: "點任一天的日期，修改那天的時間",
-  until: "點日曆上「最後開放預約的那天」，\n或按下面的快速按鈕",
+  until: "點「最後開放預約的那一天」",
 };
 
 function onDate(key) {
@@ -459,20 +459,10 @@ function render() {
   document.querySelectorAll("#modes button").forEach(b => b.classList.toggle("on", b.dataset.mode === mode));
   until.classList.toggle("on", mode === "until");
   $("#hint").textContent = HINTS[mode]; $("#hint").style.whiteSpace = "pre-line";
-  $("#rangeBar").hidden = mode !== "range"; $("#quickOpen").hidden = mode !== "until";
+  $("#rangeBar").hidden = mode !== "range";
   $("#rangeOff").disabled = $("#rangeOn").disabled = !range.length;
   $("#undo").disabled = !history_.length;
   renderCal(); renderLook(); renderSetup(); redraw();
-}
-function setOpen(key) {
-  const first = parseKey(state.month), max = keyOf(addDays(addDays(first, -first.getDay()), 41)); // 圖片最多 6 排
-  const clamped = key > max; mode = "tap";
-  change(() => state.openUntil[state.month] = clamped ? max : key);
-  toast(clamped ? `圖片最多放 6 排，只能開放到 ${shortDate(max)}` : "開放預約到 " + shortDate(key));
-}
-function quickOpen(q) {
-  const cur = parseKey(openUntilOf(state, state.month)), m = parseKey(state.month);
-  setOpen({ w1: () => keyOf(addDays(cur, 7)), w2: () => keyOf(addDays(cur, 14)), m0: () => monthEndKey(state.month), m1: () => monthEndKey(keyOf(new Date(m.getFullYear(), m.getMonth() + 1, 1))) }[q]());
 }
 function goMonth(n) { const d = parseKey(state.month); state.month = keyOf(new Date(d.getFullYear(), d.getMonth() + n, 1)).slice(0, 7); range = []; if (mode === "until") mode = "tap"; save(); render(); }
 function setTab(t) {
@@ -487,7 +477,6 @@ function bind() {
   $("#untilBtn").onclick = () => { mode = mode === "until" ? "tap" : "until"; range = []; render(); };
   document.querySelectorAll("#modes button").forEach(b => b.onclick = () => { mode = b.dataset.mode; range = []; render(); });
   $("#undo").onclick = undo;
-  document.querySelectorAll(".quick button").forEach(b => b.onclick = () => quickOpen(b.dataset.q));
   $("#pastHide").onclick = () => setStyle("hidePast", true);
   $("#pastShow").onclick = () => setStyle("hidePast", false);
   $("#allTimes").onclick = () => { wdSel = -1; setTab("setup"); };

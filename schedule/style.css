@@ -91,10 +91,6 @@ nav [data-tab].on{background:var(--soft)!important;border-color:var(--main)!impo
   button:hover:not(:disabled){filter:brightness(.96)}
 }
 #wdTabs{display:grid;grid-template-columns:repeat(4,1fr)}
-.quick:not([hidden]){display:grid}
-.quick{grid-template-columns:repeat(2,1fr);gap:6px;margin-top:8px}
-.quick button{font-size:15px;padding:6px 2px}
-@media (min-width:400px){.quick{grid-template-columns:repeat(4,1fr)}}
 .tip button+button{margin-left:0}
 .tip{flex-wrap:wrap}
 .tip span{flex:1 1 200px}

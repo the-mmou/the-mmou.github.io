@@ -59,6 +59,7 @@ h2{font-size:18px;margin:22px 0 8px}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chips button{min-width:48px}
 .swatch{display:flex;align-items:center;gap:6px}
+.swatch.file{position:relative;overflow:hidden}
 .swatch i{width:20px;height:20px;border-radius:50%}
 .swatch.sel,.fonts button.sel{border-color:var(--main);box-shadow:0 0 0 2px var(--main)}
 .fonts{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}

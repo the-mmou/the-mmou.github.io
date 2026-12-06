@@ -44,6 +44,9 @@ const PRESETS = [
   { id: "preset:blue", name: "灰藍", base: ["#848f9e", "#97a0ad", "#586374"], petal: ["#dde2ea", "#5c6a86", "#b9c2d3", "#f0eef2"], seed: 58 },
 ];
 
+const hexRgb = h => /^#[0-9a-f]{6}$/i.test(h) ? [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)).join(",") : PANELS.cocoa.rgb;
+const panelRgb = s => s.panel === "custom" ? hexRgb(s.panelColor) : (PANELS[s.panel] || PANELS.cocoa).rgb;
+
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const WEEK = ["日", "一", "二", "三", "四", "五", "六"];
 
@@ -222,7 +225,7 @@ function drawCard(canvas, st, mk, bgSrc, bgKey) {
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(backgroundCanvas(bgSrc, bgKey, s.blur, s.posX, s.posY), 0, 0, W, H);
   const p = L.panel;
-  ctx.fillStyle = `rgba(${PANELS[s.panel].rgb},${s.alpha / 100})`;
+  ctx.fillStyle = `rgba(${panelRgb(s)},${s.alpha / 100})`;
   ctx.fillRect(p.x, p.y, p.w, p.h);
 
   ctx.fillStyle = ctx.strokeStyle = "#fffdfb";

@@ -14,7 +14,7 @@ function freshState() {
     v: 1, month: keyOf(new Date()).slice(0, 7),
     defaults: [...Array(7)].map(() => [...DEF_SLOTS]),
     footer: [...DEF_FOOT], openUntil: {}, days: {},
-    style: { bg: "preset:cocoa", posX: 50, posY: 50, blur: 18, alpha: 54, panel: "cocoa", fontTitle: "en-gaegu", fontZh: "zh-jason1", fontNum: "num-comme" },
+    style: { bg: "preset:cocoa", posX: 50, posY: 50, blur: 18, alpha: 54, panel: "cocoa", panelColor: "#8a5a6a", fontTitle: "en-gaegu", fontZh: "zh-jason1", fontNum: "num-comme" },
   };
 }
 
@@ -57,7 +57,8 @@ function sanitize(raw) {
   if (typeof st.bg === "string") o.bg = st.bg;
   o.posX = num(st.posX, 0, 100, o.posX); o.posY = num(st.posY, 0, 100, o.posY);
   o.blur = num(st.blur, 0, 40, o.blur); o.alpha = num(st.alpha, 0, 90, o.alpha);
-  o.panel = pick(st.panel, Object.keys(PANELS), o.panel);
+  o.panel = pick(st.panel, [...Object.keys(PANELS), "custom"], o.panel);
+  if (/^#[0-9a-f]{6}$/i.test(st.panelColor)) o.panelColor = st.panelColor;
   o.fontTitle = pick(st.fontTitle, FONTS.title.map(f => f.id), o.fontTitle);
   o.fontZh = pick(st.fontZh, FONTS.zh.map(f => f.id), o.fontZh);
   o.fontNum = pick(st.fontNum, FONTS.num.map(f => f.id), o.fontNum);
@@ -245,6 +246,15 @@ function applyRange(off) {
 }
 
 /* ---------- 外觀頁 ---------- */
+/* 自訂色塊：選色盤開著時不能重畫這個元素，否則選色盤會被關掉 */
+const customSwatch = el("label", { className: "swatch file", style: "display:flex;min-height:48px;border:1.5px solid var(--soft);border-radius:12px;padding:8px 14px;background:#fff" },
+  el("i", { style: "background:#8a5a6a" }), "自訂顏色",
+  el("input", { type: "color", ariaLabel: "自訂色塊顏色", oninput: e => {
+    Object.assign(state.style, { panel: "custom", panelColor: e.target.value });
+    e.target.parentElement.querySelector("i").style.background = e.target.value;
+    document.querySelectorAll("#panelList .sel").forEach(b => b.classList.remove("sel"));
+    customSwatch.classList.add("sel"); redraw();
+  }, onchange: save }));
 function setStyle(k, v) { state.style[k] = v; save(); renderLook(); redraw(); }
 const thumbs = {};
 function presetThumb(p) {
@@ -261,7 +271,10 @@ function renderLook() {
   const mine = photos.some(p => p.id === s.bg);
   $("#bgDelete").hidden = $("#posBox").hidden = !mine;
   for (const k of ["posX", "posY", "blur", "alpha"]) $("#" + k).value = s[k];
-  $("#panelList").replaceChildren(...Object.entries(PANELS).map(([id, p]) => el("button", { className: "swatch" + (s.panel === id ? " sel" : ""), onclick: () => setStyle("panel", id) }, el("i", { style: `background:rgb(${p.rgb})` }), p.name)));
+  $("#panelList").replaceChildren(...Object.entries(PANELS).map(([id, p]) => el("button", { className: "swatch" + (s.panel === id ? " sel" : ""), onclick: () => setStyle("panel", id) }, el("i", { style: `background:rgb(${p.rgb})` }), p.name)), customSwatch);
+  customSwatch.classList.toggle("sel", s.panel === "custom");
+  customSwatch.querySelector("i").style.background = s.panelColor;
+  customSwatch.querySelector("input").value = s.panelColor;
   const fontButtons = (box, list, key) => {
     if (!box.children.length) box.append(...list.map(f => {
       const thumb = f.id === "zh" ? "zh-jason1" : f.id;

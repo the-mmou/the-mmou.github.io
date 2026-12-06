@@ -143,10 +143,24 @@ function undo() {
 }
 const record = key => state.days[key] ||= {};
 function toggleOff(key) { const d = resolveDay(state, key); change(() => record(key).off = !d.off); }
-function setSlots(key, slots, taken) { Object.assign(record(key), { slots, taken }); }
+/* 只有單獨改過時間的日子才記 slots；只標「-」的日子會跟著預設時段走 */
+function setSlots(key, slots, taken) {
+  const timesChanged = slots.join() !== resolveDay(state, key).slots.join();
+  Object.assign(record(key), { taken }, timesChanged ? { slots } : {});
+}
+/* 改預設時段時，把「-」記號跟到對應的新時段 */
+function setDefaults(targets, list) {
+  const marked = Object.keys(state.days).filter(k => state.days[k].taken && !state.days[k].slots).map(k => [k, resolveDay(state, k)]);
+  targets.forEach(i => state.defaults[i] = [...list]);
+  for (const [k, before] of marked) {
+    const after = resolveDay(state, k).slots;
+    const renamed = before.slots.length === after.length ? before.slots.filter(t => !after.includes(t)).map(t => before.taken[before.slots.indexOf(t)]) : [];
+    state.days[k].taken = after.map(t => before.slots.includes(t) ? before.taken[before.slots.indexOf(t)] : !!renamed.shift());
+  }
+}
 function toggleTaken(key, i) {
   const d = resolveDay(state, key);
-  change(() => { const t = [...d.taken]; t[i] = !t[i]; setSlots(key, [...d.slots], t); });
+  change(() => { const t = [...d.taken]; t[i] = !t[i]; record(key).taken = t; });
 }
 
 /* ---------- 排班頁 ---------- */
@@ -210,6 +224,7 @@ function daySheet(key) {
   openSheet(box => {
     const d = resolveDay(state, key), again = () => daySheet(key);
     box.append(el("h3", { textContent: shortDate(key) }),
+      state.days[key]?.slots ? el("p", { className: "note", textContent: "這天的時間是單獨改過的" }) : null,
       el("div", { className: "seg", style: "grid-template-columns:1fr 1fr" },
         el("button", { className: d.off ? "" : "on", textContent: "上班", onclick: () => { change(() => record(key).off = false); again(); } }),
         el("button", { className: d.off ? "on" : "", textContent: "休假", onclick: () => { change(() => record(key).off = true); again(); } })));
@@ -271,12 +286,13 @@ async function pickFont(key, id) {
 let wdSel = -1; // -1 = 每天
 function renderSetup() {
   $("#wdTabs").replaceChildren(...[-1, 0, 1, 2, 3, 4, 5, 6].map(i => el("button", { className: wdSel === i ? "on" : "", textContent: i < 0 ? "每天" : WEEK[i], onclick: () => { wdSel = i; renderSetup(); } })));
-  const targets = wdSel < 0 ? [0, 1, 2, 3, 4, 5, 6] : [wdSel];
+  const all = [0, 1, 2, 3, 4, 5, 6], open = all.filter(i => state.defaults[i].length);
+  const targets = wdSel >= 0 ? [wdSel] : open.length ? open : all; // 「每天」不動固定公休的日子
   const cur = wdSel < 0 ? state.defaults.find(a => a.length) || [] : state.defaults[wdSel];
-  const apply = list => { change(() => targets.forEach(i => state.defaults[i] = [...list])); };
+  const apply = list => change(() => setDefaults(targets, list));
   const box = $("#defEditor"); box.replaceChildren();
   const name = wdSel < 0 ? "每天" : "星期" + WEEK[wdSel];
-  if (wdSel < 0 && new Set(state.defaults.map(a => a.join())).size > 1) box.append(el("p", { className: "note", textContent: "目前每個星期幾不完全一樣；在這裡改會讓整週變成相同。" }));
+  if (wdSel < 0 && new Set(open.map(i => state.defaults[i].join())).size > 1) box.append(el("p", { className: "note", textContent: "目前每個星期幾的時間不完全一樣；在這裡改會讓有營業的日子全部相同。" }));
   if (!cur.length) box.append(el("p", { className: "note", textContent: name + "固定公休" }), el("button", { className: "wide primary", textContent: "改成有營業", onclick: () => apply(DEF_SLOTS) }));
   else {
     box.append(slotEditor(cur, null, apply));
@@ -369,6 +385,7 @@ function bind() {
   $("#untilBtn").onclick = () => { mode = mode === "until" ? "tap" : "until"; range = []; render(); };
   document.querySelectorAll("#modes button").forEach(b => b.onclick = () => { mode = b.dataset.mode; range = []; render(); });
   $("#undo").onclick = undo;
+  $("#allTimes").onclick = () => { wdSel = -1; setTab("setup"); };
   $("#rangeOff").onclick = () => applyRange(true);
   $("#rangeOn").onclick = () => applyRange(false);
   $("#rangeCancel").onclick = () => { range = []; mode = "tap"; render(); };

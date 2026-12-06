@@ -31,6 +31,7 @@
   <div class="panes">
     <section id="plan" class="pane">
       <button id="untilBtn" class="wide"></button>
+      <button id="allTimes" class="wide">⏰ 改時段時間（每天一起改）</button>
       <div class="seg" id="modes">
         <button data-mode="tap">點選修改</button>
         <button data-mode="range">連續休假</button>
@@ -64,7 +65,7 @@
 
     <section id="setup" class="pane">
       <h2>預設時段</h2>
-      <p class="note">先選星期幾，再改時間。選「每天」會一次改整週。</p>
+      <p class="note">選「每天」一次全改，或選星期幾只改那天。固定公休的日子不受「每天」影響。<br>只想改某一天：到「排班」按「改當天時間」。單獨改過時間的日子會保留自己的時間。</p>
       <div id="wdTabs" class="chips"></div>
       <div id="defEditor"></div>
       <button id="resetMonth" class="wide">把這個月全部套回預設時段</button>

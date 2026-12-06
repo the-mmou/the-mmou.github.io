@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#7a5a4d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="排班出圖">
+<title>排班出圖</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-tab="plan">
+<header>
+  <button id="prevM" class="arrow" aria-label="上個月">‹</button>
+  <h1 id="monthName"></h1>
+  <button id="nextM" class="arrow" aria-label="下個月">›</button>
+</header>
+<div id="installTip" class="tip" hidden>
+  <span>iPhone 請先按下方「分享」→「<b>加入主畫面</b>」，以後都從主畫面的「排班出圖」打開，班表才不會不見。</span>
+  <button id="tipClose">知道了</button>
+</div>
+<div id="storeWarn" class="tip warn" hidden>這個瀏覽器目前無法儲存資料（可能是私密瀏覽模式），關掉就會不見。</div>
+
+<main>
+  <aside><canvas id="preview" width="1080" height="1920"></canvas><p id="previewMsg">圖片準備中…</p></aside>
+
+  <div class="panes">
+    <section id="plan" class="pane">
+      <button id="untilBtn" class="wide"></button>
+      <div class="seg" id="modes">
+        <button data-mode="tap">點選修改</button>
+        <button data-mode="range">連續休假</button>
+        <button data-mode="day">改當天時間</button>
+      </div>
+      <div class="hintrow"><p id="hint"></p><button id="undo">↶ 復原</button></div>
+      <div id="rangeBar" hidden>
+        <button id="rangeOff" class="primary">設為休假</button>
+        <button id="rangeOn">改回上班</button>
+        <button id="rangeCancel">取消</button>
+      </div>
+      <div id="cal"></div>
+    </section>
+
+    <section id="look" class="pane">
+      <h2>背景照片</h2>
+      <div id="bgList" class="tiles"></div>
+      <label class="wide file primary">＋ 從相簿選照片<input id="bgFile" type="file" accept="image/*"></label>
+      <button id="bgDelete" class="wide" hidden>刪除目前這張照片</button>
+      <div id="posBox" hidden>
+        <label class="slider">照片左右移動<input id="posX" type="range" min="0" max="100"></label>
+        <label class="slider">照片上下移動<input id="posY" type="range" min="0" max="100"></label>
+      </div>
+      <label class="slider">背景霧化<input id="blur" type="range" min="0" max="40"></label>
+      <label class="slider">色塊深淺<input id="alpha" type="range" min="0" max="90"></label>
+      <h2>色塊顏色</h2><div id="panelList" class="chips"></div>
+      <h2>月份標題字型</h2><div id="fontTitle" class="fonts"></div>
+      <h2>中文字型</h2><div id="fontZh" class="fonts"></div>
+      <h2>時間數字字型</h2><div id="fontNum" class="fonts"></div>
+    </section>
+
+    <section id="setup" class="pane">
+      <h2>預設時段</h2>
+      <p class="note">先選星期幾，再改時間。選「每天」會一次改整週。</p>
+      <div id="wdTabs" class="chips"></div>
+      <div id="defEditor"></div>
+      <button id="resetMonth" class="wide">把這個月全部套回預設時段</button>
+      <h2>圖片下方備註</h2>
+      <input id="foot0" class="text" maxlength="40" aria-label="備註第一行">
+      <input id="foot1" class="text" maxlength="40" aria-label="備註第二行">
+      <button id="footReset" class="wide">備註改回原本文字</button>
+      <h2>換手機／電腦</h2>
+      <p class="note">資料只存在這台裝置。要搬到另一台，先在這台「匯出」，再到另一台「匯入」。偶爾匯出一份當備份也很好。</p>
+      <button id="exportBtn" class="wide primary">匯出設定檔</button>
+      <label class="wide file">匯入設定檔<input id="importFile" type="file" accept=".json,application/json"></label>
+      <p class="note" id="offline">離線資料準備中…</p>
+      <p class="note"><a href="fonts/licenses/README.txt" target="_blank">字型授權說明</a></p>
+    </section>
+  </div>
+</main>
+
+<nav>
+  <button data-tab="plan">📅 排班</button>
+  <button data-tab="look">🎨 外觀</button>
+  <button data-tab="setup">⚙️ 設定</button>
+  <button id="make" class="primary">出圖</button>
+</nav>
+
+<div id="sheet" class="modal" hidden><div class="box"></div></div>
+<div id="output" class="modal" hidden>
+  <div class="box">
+    <img id="outImg" alt="排班圖">
+    <button id="shareBtn" class="wide primary">分享／存到相簿</button>
+    <a id="downloadBtn" class="wide">下載圖片</a>
+    <p class="note" id="outNote">也可以長按圖片儲存。</p>
+    <button id="outClose" class="wide">返回修改</button>
+  </div>
+</div>
+<div id="toast" hidden></div>
+
+<script src="js/render.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
